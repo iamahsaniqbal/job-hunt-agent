@@ -1,7 +1,8 @@
 # Your private files. Never commit these.
-/config.toml
-/profile.md
-/.env
+/config.toml*
+/profile.md*
+/.env*
+*.bak
 /cv/
 /applications/
 /jobs.db*

@@ -1,4 +1,5 @@
 """One small HTTP helper, so the project needs nothing outside Python itself."""
+import http.client
 import json
 import time
 import urllib.error
@@ -14,15 +15,15 @@ class NetError(Exception):
 
 def fetch(url, body=None, headers=None, method=None, timeout=60, tries=3):
     """Return the response as text. `body` is sent as JSON. Errors name the host only: some URLs hold a token."""
-    host = urllib.parse.urlsplit(url).netloc
+    host = urllib.parse.urlsplit(url).netloc or "an address in your settings"
     headers = {"User-Agent": "job-hunt-agent", **(headers or {})}
     data = None
     if body is not None:
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     for attempt in range(1, tries + 1):
-        request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
+            request = urllib.request.Request(url, data=data, headers=headers, method=method)
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
@@ -37,6 +38,9 @@ def fetch(url, body=None, headers=None, method=None, timeout=60, tries=3):
             if data is not None or attempt == tries:
                 raise NetError(f"could not reach {host}: {getattr(e, 'reason', e)}") from None
             time.sleep(2**attempt)
+        except (ValueError, http.client.HTTPException) as e:
+            # Python's own message would quote the address or key, so it must not be shown.
+            raise NetError(f"{host}: the address or key looks mistyped, or the reply was broken ({type(e).__name__})") from None
 
 
 def fetch_json(url, **kwargs):

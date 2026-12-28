@@ -10,8 +10,8 @@ Replace everything about Alex Example with your own details.
 - Email: alex@example.com
 - Phone: +1 555 0100
 - LinkedIn: linkedin.com/in/alex-example
-- Experience: 1.5 years, now IT Support Engineer at Example Ltd since 2025
-- Degree: BSc Information Technology, 2024
+- Experience: 2 years, now IT Support Engineer at Example Ltd since 2025
+- Education: Diploma in Computer Networks, 2023
 
 ## Skills I can prove
 
@@ -22,11 +22,11 @@ Replace everything about Alex Example with your own details.
 
 ## Skills I only know from study
 
-- Windows Server and Active Directory: labs, never in production
+- Kubernetes: one online course, never used at work
 
 ## What I do not have
 
-- No certificates, no Kubernetes, no Terraform
+- No certificates, no Terraform, no driving licence
 
 ## What I want
 
@@ -42,7 +42,7 @@ Replace everything about Alex Example with your own details.
 ## Answers for application forms
 
 - Right to work: only in my own country. I need sponsorship anywhere else.
-- Notice period: 1 month
-- Expected salary: "Negotiable". If a number is required, ask me.
+- Notice period: 2 weeks
+- Expected salary: "Open to discussion". If a number is required, ask me.
 - Current salary: never answer, ask me.
 - Gender, ethnicity, disability, veteran questions: "Prefer not to say"

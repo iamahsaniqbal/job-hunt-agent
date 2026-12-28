@@ -168,6 +168,24 @@ class Model(Base):
         self.assertEqual(len(tracker.rows(self.db, "New")), 1)
 
 
+class Secrets(Base):
+    def test_mistyped_settings_never_show_the_secret(self):
+        for url, headers in (("hooks.example/FAKESECRET", {}), (self.url + "/botFAKE SECRET/x", {}), (self.url, {"x": "FAKE\nSECRET"})):
+            with self.assertRaises(net.NetError) as caught:
+                net.fetch(url, body={}, headers=headers)
+            self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_env_file_is_read_but_not_passed_on(self):
+        env = Path(TMP.name) / ".env"
+        self.addCleanup(env.write_text, env.read_text())
+        env.write_text("A_TOKEN=abc def # note\nB_TOKEN='x # y'\n# C_TOKEN=no\n")
+        config.load()
+        self.assertEqual((config.secret("A_TOKEN"), config.secret("B_TOKEN")), ("abc def", "x # y"))
+        self.assertNotIn("A_TOKEN", os.environ)
+        with self.assertRaises(config.UserError):
+            config.secret("C_TOKEN")
+
+
 class CV(Base):
     def test_order_moves_bullets_and_changes_no_words(self):
         out = cv.reorder(TEX, {"0": [2, 0, 1]})

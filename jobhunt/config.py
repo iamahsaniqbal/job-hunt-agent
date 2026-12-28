@@ -6,6 +6,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("JOBHUNT_HOME") or REPO)
+SECRETS = {}  # from .env; kept out of the environment so that agents we start do not inherit them
 
 
 class UserError(Exception):
@@ -42,8 +43,10 @@ def load():
     if env.exists():
         for line in env.read_text(encoding="utf-8").splitlines():
             key, eq, value = line.partition("=")
-            if eq and value.strip() and not key.lstrip().startswith("#"):
-                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+            value = value.strip()
+            if eq and not key.lstrip().startswith("#"):
+                quoted = value[:1] in ("'", '"')
+                SECRETS[key.strip()] = value.strip("\"'") if quoted else value.split(" #")[0].strip()
     return cfg
 
 
@@ -55,7 +58,7 @@ def profile():
 
 
 def secret(name):
-    value = os.environ.get(name)
+    value = os.environ.get(name) or SECRETS.get(name)
     if not value:
         raise UserError(f"{name} is not set. Add it to .env")
     return value
