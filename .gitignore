@@ -1,0 +1,11 @@
+# Your private files. Never commit these.
+/config.toml
+/profile.md
+/.env
+/cv/
+/applications/
+/jobs.db*
+*.log
+/.cron.lock
+
+__pycache__/

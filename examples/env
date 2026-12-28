@@ -1,0 +1,30 @@
+# Your secrets. This file is ignored by git. Fill in only what you use.
+
+# Model keys (the name must match api_key_env in config.toml)
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+
+# Telegram: make a bot with @BotFather, send it a message, then read your chat id from
+# https://api.telegram.org/bot<token>/getUpdates
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+
+# WhatsApp through a self-hosted OpenWA gateway (https://github.com/rmyndharis/OpenWA)
+OPENWA_URL=
+OPENWA_API_KEY=
+OPENWA_SESSION_ID=
+# your own number with country code, like 15550100@c.us
+OPENWA_CHAT_ID=
+
+# Slack or Discord incoming webhook
+WEBHOOK_URL=
+
+# Email over SSL (port 465). For Gmail: smtp.gmail.com and an app password, not your normal one.
+SMTP_HOST=
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_TO=
+
+# Notion
+NOTION_TOKEN=
+NOTION_DATABASE_ID=

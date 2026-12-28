@@ -1,0 +1,69 @@
+# Your settings. Secrets (keys, passwords) do NOT go here: they go in .env.
+
+[search]
+# A posting is kept if its title contains every word of at least one phrase, in any order.
+titles = ["it support", "support engineer", "help desk", "system administrator", "sysadmin", "cloud engineer", "devops"]
+exclude_titles = ["senior", "sr", "lead", "principal", "staff", "manager", "director", "head"]
+max_age_days = 60
+max_years = 2             # skip jobs that demand more years of experience than this
+min_fit = 3               # 0 to 5; anything lower is filed as "Not pursuing"
+max_judged_per_run = 25   # the rest waits for the next run; keeps model costs predictable
+
+[sources]
+# Remove a line to switch a feed off.
+himalayas = ["IT support", "devops"]                                            # search words
+weworkremotely = ["remote-devops-sysadmin-jobs", "remote-customer-support-jobs"] # category names from their site
+remotive = true
+greenhouse = []   # companies you like, by the name in job-boards.greenhouse.io/<name>
+lever = []        # companies you like, by the name in jobs.lever.co/<name>
+
+[himalayas]
+country = ""                       # two letters, like "GB": only jobs open to people there
+seniority = "Entry-level,Mid-level"
+
+# ---- The model that reads postings. Pick ONE block and remove its # signs. ----
+# With none, your agent does the reading instead (see docs/GUIDE.md).
+[model]
+# Any OpenAI-compatible API: OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Mistral, a local model...
+# provider = "openai"
+# base_url = "https://api.openai.com/v1"
+# model = "the-model-name"
+# api_key_env = "OPENAI_API_KEY"
+
+# A free, private model on your own computer with Ollama:
+# provider = "openai"
+# base_url = "http://localhost:11434/v1"
+# model = "the-model-you-pulled"
+
+# Claude, through Anthropic's API:
+# provider = "anthropic"
+# model = "claude-opus-5-6"
+# api_key_env = "ANTHROPIC_API_KEY"
+
+# An agent you already pay for, with no API key. It gets the prompt on stdin and prints the answer:
+# provider = "command"
+# command = 'claude -p --safe-mode --tools ""'     # Codex: 'codex exec --skip-git-repo-check -'
+
+# ---- The agent that fills in applications: ./job apply starts it. ----
+[agent]
+command = ""   # "claude", "codex", "gemini -i", or any command that takes a prompt as its last argument
+
+[cv]
+enabled = true
+file_name = "Alex Example - CV"
+max_pages = 1
+
+[cv.tracks]
+# One line per CV: folder name under cv/ = when to use it.
+general = "IT support, systems and cloud roles"
+
+[notify]
+channels = []   # tried in this order until one works: "telegram", "whatsapp", "webhook", "email"
+
+[notion]
+enabled = false
+
+[schedule]
+discover_every_hours = 8
+weekly_skills = true
+monthly_skills = true

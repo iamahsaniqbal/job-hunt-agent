@@ -1,0 +1,64 @@
+\documentclass[a4paper,8pt]{extarticle}
+\usepackage{latexsym}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=0.4in}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage[document]{ragged2e}
+
+% Hyperlink settings
+\hypersetup{colorlinks=true, urlcolor=blue}
+
+% Custom colors
+\definecolor{primary}{RGB}{0, 102, 204}
+\definecolor{secondary}{RGB}{29, 130, 76}
+
+% Section formatting
+\titleformat{\section}
+  {\color{primary}\scshape\large}{}{0em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+
+% Uniform list spacing everywhere
+\setlist[itemize]{leftmargin=1.15em, itemsep=1.5pt, topsep=2pt,
+                  parsep=0pt, partopsep=0pt, label={\small\textbullet}}
+
+% Role header: Title | Company, Location .......... Dates (flush right).
+% Plain paragraph, no tabular — keeps text extraction linear for ATS parsers.
+\newcommand{\role}[4]{%
+  \vspace{4pt}%
+  \begingroup\setlength{\parfillskip}{0pt}%
+  {\color{secondary}\scshape\textbf{#1} \textbar\ #2}\;{\footnotesize\textperiodcentered\ \textit{#3}}\hfill \textbf{#4}\par
+  \endgroup
+  \vspace{2pt}%
+}
+
+% Flush left/right row, used for education entries
+\newcommand{\tworow}[2]{%
+  \begingroup\setlength{\parfillskip}{0pt}%
+  #1\hfill #2\par
+  \endgroup
+}
+
+% Prefer looser word spacing over frequent hyphenation
+\hyphenpenalty=2000
+\tolerance=2000
+\emergencystretch=1em
+
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\raggedbottom
+
+\begin{document}
+
+\pagestyle{empty}
+
+% The words live in resume_content.tex
+\input{resume_content}
+
+\end{document}

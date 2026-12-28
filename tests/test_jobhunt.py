@@ -1,0 +1,283 @@
+"""Run with: python3 -m unittest. Uses a throwaway folder and a fake server; nothing leaves the computer."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from contextlib import redirect_stdout
+from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import StringIO
+from pathlib import Path
+
+TMP = tempfile.TemporaryDirectory()
+os.environ["JOBHUNT_HOME"] = TMP.name
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from jobhunt import config, cv, model, net, notify, notion, pipeline, skills, sources, tracker  # noqa: E402
+
+TEX = "\\begin{itemize}\n  \\item one\n  \\item two\n  \\item three\n\\end{itemize}\nText\n\\begin{itemize}\n  \\item only\n\\end{itemize}\n"
+GOOD = {"eligible": True, "fit": 4, "reason": "fits", "min_years": 1, "salary": "", "skills_have": ["DNS"],
+        "skills_missing": ["AWS"], "track": "general"}
+
+
+class Fake(BaseHTTPRequestHandler):
+    """Answers with the next item in `replies` and records what it was asked."""
+    replies, asked = [], []
+
+    def answer(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        Fake.asked.append((self.command, self.path, self.headers, json.loads(self.rfile.read(size) or "null")))
+        status, body = Fake.replies.pop(0)
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    do_GET = do_POST = do_PATCH = answer
+
+    def log_message(self, *args):
+        pass
+
+
+def chat(content):
+    return 200, {"choices": [{"message": {"content": content if isinstance(content, str) else json.dumps(content)}}]}
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), Fake)
+        cls.url = f"http://127.0.0.1:{cls.server.server_port}"
+        threading.Thread(target=cls.server.serve_forever, args=(0.05,), daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        Fake.replies, Fake.asked = [], []
+        net.time.sleep = lambda s: None
+        config.init()
+        self.cfg = config.load()
+        self.cfg["model"] = {"provider": "openai", "base_url": self.url, "model": "m"}
+        (Path(TMP.name) / "jobs.db").unlink(missing_ok=True)
+        self.db = tracker.connect()
+        self.addCleanup(self.db.close)
+
+    def add(self, **extra):
+        j = {"company": "Acme", "title": "IT Support", "url": "https://x/1", "location": "", "salary": "", "posted": "",
+             "source": "T", "description": "text"} | extra
+        return tracker.get(self.db, tracker.add(self.db, j))
+
+
+class Sources(Base):
+    def test_title_filter_and_age(self):
+        search = {"titles": ["it support"], "exclude_titles": ["sr"], "max_age_days": 30}
+        j = lambda title, posted="": {"title": title, "posted": posted}
+        self.assertTrue(sources.wanted(j("Support Engineer, IT"), search))
+        self.assertFalse(sources.wanted(j("Sr. IT Support"), search))
+        self.assertFalse(sources.wanted(j("Digital Supporter"), search))
+        self.assertFalse(sources.wanted(j("IT Support", "2020-01-01"), search))
+
+    def test_dates_and_text(self):
+        for value in ("2026-12-17T08:53:56", "Thu, 17 Dec 2026 03:42:29 +0000", 1797465600, 1797465600000):
+            self.assertEqual(sources.day(value), "2026-12-17")
+        self.assertEqual(sources.day(None), "")
+        self.assertEqual(sources.text("&lt;p&gt;A &amp;amp; B&lt;/p&gt;<li>C</li>"), "A & B\nC")
+
+    def test_a_broken_feed_is_reported_the_second_time(self):
+        def broken(query, opts):
+            raise KeyError("jobs")
+        old, sources.FEEDS["remotive"] = sources.FEEDS["remotive"], broken
+        self.addCleanup(sources.FEEDS.__setitem__, "remotive", old)
+        self.cfg["sources"] = {"remotive": True}
+        with redirect_stdout(StringIO()):
+            self.assertEqual([pipeline.fetch(self.cfg, self.db)[1] for _ in range(3)], [[], ["remotive"], []])
+
+
+    def test_without_a_model_new_postings_are_still_announced(self):
+        sent = []
+        for owner, name, fake in ((notify, "send_or_keep", lambda cfg, db, m: sent.append(m)),
+                                  (sources, "fetch_all", lambda cfg: ([sources.job("T", "Acme", "IT Support", "u")], {}))):
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+            setattr(owner, name, fake)
+        self.cfg["model"] = {}
+        with redirect_stdout(StringIO()):
+            pipeline.discover(self.cfg, self.db)
+            pipeline.discover(self.cfg, self.db)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("1 new posting", sent[0])
+
+
+class Tracker(Base):
+    def test_same_job_is_seen_once(self):
+        self.add()
+        self.assertTrue(tracker.seen(self.db, {"company": "ACME", "title": "it  support!", "url": "https://other"}))
+        self.assertFalse(tracker.seen(self.db, {"company": "Acme", "title": "Cloud", "url": ""}))
+
+    def test_stage(self):
+        j = self.add()
+        tracker.update(self.db, j["id"], stage="applied")
+        self.assertEqual(tracker.get(self.db, j["id"])["applied"], date.today().isoformat())
+        with self.assertRaises(config.UserError):
+            tracker.update(self.db, j["id"], stage="Nonsense")
+        with self.assertRaises(config.UserError):
+            tracker.update(self.db, j["id"], **{"id=1--": 1})
+
+
+class Model(Base):
+    def judge(self, *answers):
+        Fake.replies = [chat(a) for a in answers]
+        return model.judge(self.cfg, "profile", self.add())
+
+    def test_verdict(self):
+        self.assertEqual(self.judge(GOOD)["stage"], "Saved")
+
+    def test_years_limit_is_enforced_in_code(self):
+        verdict = self.judge(GOOD | {"min_years": 5})
+        self.assertEqual(verdict["stage"], "Not pursuing")
+        self.assertIn("5+ years", verdict["reason"])
+
+    def test_bad_answer_is_asked_again_then_given_up(self):
+        self.assertEqual(self.judge("sorry, no", "```json\n" + json.dumps(GOOD) + "\n```")["fit"], 4)
+        with self.assertRaises(model.ModelError):
+            Fake.replies = [chat("no"), chat(GOOD | {"eligible": "yes"})]
+            model.judge(self.cfg, "profile", tracker.get(self.db, 1))
+
+    def test_anthropic_format(self):
+        os.environ["TEST_KEY"] = "k"
+        self.cfg["model"] = {"provider": "anthropic", "base_url": self.url, "model": "m", "api_key_env": "TEST_KEY"}
+        Fake.replies = [(529, {}), (200, {"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "hi"}]}),
+                        (200, {"stop_reason": "refusal", "content": []})]
+        self.assertEqual(model.ask(self.cfg, "p"), "hi")
+        self.assertEqual((Fake.asked[-1][1], Fake.asked[-1][2]["x-api-key"]), ("/v1/messages", "k"))
+        with self.assertRaises(model.ModelError):
+            model.ask(self.cfg, "p")
+
+    def test_command(self):
+        self.cfg["model"] = {"provider": "command", "command": f"{Path(sys.executable).as_posix()} -c 'import sys; print(sys.stdin.read().upper())'"}
+        self.assertEqual(model.ask(self.cfg, "hey").strip(), "HEY")
+
+    def test_failed_postings_stay_new(self):
+        self.add()
+        Fake.replies = [(400, {"error": "bad key"})]
+        with self.assertRaises(model.ModelError), redirect_stdout(StringIO()):
+            pipeline.score(self.cfg, self.db)
+        self.assertEqual(len(tracker.rows(self.db, "New")), 1)
+
+
+class CV(Base):
+    def test_order_moves_bullets_and_changes_no_words(self):
+        out = cv.reorder(TEX, {"0": [2, 0, 1]})
+        self.assertEqual([[b.strip() for b in part] for part in cv.bullets(out)],
+                         [["\\item three", "\\item one", "\\item two"], ["\\item only"]])
+        self.assertEqual(sorted(out.split()), sorted(TEX.split()))
+
+    def test_bad_orders_are_refused(self):
+        for order in ({"0": [0, 1]}, {"0": [0, 0, 1]}, {"5": [0]}, {"0": [0, 1, 2, 3]}):
+            with self.assertRaises(ValueError):
+                cv.reorder(TEX, order)
+
+    def test_nested_lists_are_left_alone(self):
+        nested = "\\begin{itemize}\n\\item a\n\\begin{itemize}\n\\item b\n\\end{itemize}\n\\end{itemize}\n"
+        self.assertEqual(cv.reorder(nested, {}), nested)
+
+    @unittest.skipUnless(cv.compiler(), "LaTeX is not installed")
+    def test_example_cv_builds(self):
+        self.assertGreater(cv.build(self.cfg, self.add(track="general"), {}).stat().st_size, 10_000)
+
+    def test_finished_pdf_is_used_as_is(self):
+        (Path(TMP.name) / "cv" / "own").mkdir(exist_ok=True)
+        (Path(TMP.name) / "cv" / "own" / "cv.pdf").write_bytes(b"%PDF mine")
+        self.cfg["cv"]["tracks"]["own"] = "mine"
+        self.assertEqual(cv.build(self.cfg, self.add(track="own")).read_bytes(), b"%PDF mine")
+
+
+class Messages(Base):
+    def test_falls_back_then_keeps_then_delivers(self):
+        os.environ["WEBHOOK_URL"] = self.url
+        self.cfg["notify"]["channels"] = ["telegram", "webhook"]
+        Fake.replies = [(404, {})]
+        with redirect_stdout(StringIO()):
+            notify.send_or_keep(self.cfg, self.db, "hello\x00")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM outbox").fetchone()[0], 1)
+        Fake.replies = [(200, {})]
+        notify.flush(self.cfg, self.db)
+        self.assertEqual(Fake.asked[-1][3], {"text": "hello"})
+        self.assertEqual(self.db.execute("SELECT count(*) FROM outbox").fetchone()[0], 0)
+
+
+class Notion(Base):
+    def test_creates_then_updates(self):
+        os.environ |= {"NOTION_TOKEN": "t", "NOTION_DATABASE_ID": "d"}
+        old, notion.API = notion.API, self.url
+        self.addCleanup(setattr, notion, "API", old)
+        self.cfg["notion"]["enabled"] = True
+        j = self.add()
+        notion.sync(self.cfg, self.db)
+        self.assertEqual(Fake.asked, [])  # New postings are not copied
+        for reply in ("page1", "page1"):
+            tracker.update(self.db, j["id"], stage="Saved", fit=4)
+            Fake.replies = [(200, {"id": reply})]
+            notion.sync(self.cfg, self.db)
+        self.assertEqual([a[:2] for a in Fake.asked], [("POST", "/pages"), ("PATCH", "/pages/page1")])
+        self.assertEqual(Fake.asked[0][3]["properties"].keys(), notion.COLUMNS.keys())
+
+
+class Schedule(Base):
+    def test_skills_report(self):
+        for n in range(3):
+            j = self.add(title=f"Job {n}", url=f"https://x/{n}")
+            tracker.update(self.db, j["id"], stage="Saved", skills_have=["DNS"], skills_missing=["AWS"] if n else ["aws", "Go"])
+        text = skills.report(self.db, 7)
+        self.assertIn("3 postings", text)
+        self.assertIn("AWS 3 (gap)", text)
+        self.assertIn("DNS 3 (have)", text)
+        self.assertIn("nothing to report", skills.report(self.db, 7, date.today() + timedelta(days=60)))
+
+    def test_cron_runs_only_what_is_due_and_reports_a_failure_once(self):
+        runs, sent = [], []
+        for module, name, fake in ((pipeline, "discover", lambda *a: runs.append(1)),
+                                   (notify, "send_or_keep", lambda cfg, db, m: sent.append(m))):
+            self.addCleanup(setattr, module, name, getattr(module, name))
+            setattr(module, name, fake)
+        with redirect_stdout(StringIO()):
+            pipeline.cron(self.cfg, self.db)
+            pipeline.cron(self.cfg, self.db)
+            self.assertEqual((len(runs), sent), (1, []))
+            tracker.state(self.db, "last:discover", "2020-01-01T00:00:00")
+            pipeline.discover = lambda *a: 1 / 0
+            for _ in range(2):
+                with self.assertRaises(ZeroDivisionError):
+                    pipeline.cron(self.cfg, self.db)
+        self.assertEqual(len(sent), 1)
+        self.assertFalse((Path(TMP.name) / ".cron.lock").exists())
+
+
+class Agents(Base):
+    def test_mcp_session(self):
+        j = self.add()
+        requests = [
+            {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"method": "notifications/initialized"},
+            {"id": 2, "method": "tools/list"},
+            {"id": 3, "method": "tools/call", "params": {"name": "update_job", "arguments": {"id": j["id"], "stage": "Saved", "fit": 5}}},
+            {"id": 4, "method": "tools/call", "params": {"name": "get_job", "arguments": {}}},
+            {"id": 5, "method": "tools/call", "params": {"name": "get_profile"}},
+            {"id": 6, "method": "nope"},
+        ]
+        done = subprocess.run([sys.executable, str(config.REPO / "job"), "mcp"], capture_output=True, encoding="utf-8", timeout=30,
+                              input="".join(json.dumps({"jsonrpc": "2.0", **r}) + "\n" for r in requests))
+        first, tools, saved, wrong, rules, unknown = map(json.loads, done.stdout.splitlines())
+        self.assertEqual(first["result"]["protocolVersion"], "2025-06-18")
+        self.assertIn("build_cv", [t["name"] for t in tools["result"]["tools"]])
+        self.assertEqual(json.loads(saved["result"]["content"][0]["text"])["fit"], 5)
+        self.assertTrue(wrong["result"]["isError"])
+        self.assertIn("below 3", rules["result"]["content"][0]["text"])
+        self.assertEqual(unknown["error"]["code"], -32601)
+
+
+if __name__ == "__main__":
+    unittest.main()
