@@ -64,7 +64,8 @@ The full walk-through is in **[docs/GUIDE.md](docs/GUIDE.md)**.
 - The agent instructions tell agents to stop at passwords, sign-ups, CAPTCHAs and payments. Those are yours to do.
 - Judgements come from a model, so they can be wrong. Read a posting before you apply.
 - Tried for real: the job feeds, Claude Code as the model, an agent over MCP, and the LaTeX build, on Linux. Tested only
-  against a stand-in server: the API formats, Notion and the alerts. Windows and macOS are untested. Reports are welcome.
+  against a stand-in server: the API formats, Notion and the alerts. On Windows and macOS only the automatic tests have run.
+  Reports are welcome.
 
 ## License
 

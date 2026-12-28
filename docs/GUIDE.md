@@ -86,8 +86,8 @@ command = 'claude -p --safe-mode --tools ""'
 ```
 
 The program starts this command in an empty folder, gives it the prompt on standard input, and reads what it prints. For
-Codex, use `codex exec --skip-git-repo-check -`. Postings are written by strangers, so switch the agent's tools off here
-if it has a setting for that, as the Claude line does.
+Codex, use `codex exec --sandbox read-only --skip-git-repo-check -`. Postings are written by strangers, so switch the
+agent's tools off if it can, as the Claude line does. Codex cannot, so there it could still read files on your computer.
 
 ### No model at all
 

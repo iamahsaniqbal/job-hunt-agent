@@ -51,7 +51,11 @@ def ask(cfg, prompt):
 
 
 def run_command(m, prompt):
-    """Give the prompt to a command on stdin and read its answer, in an empty folder so it sees no private files."""
+    """Give the prompt to a command on stdin and read its answer.
+
+    It starts in an empty folder, so it does not pick up this project by itself. That is no sandbox: an agent with tools
+    could still read other files, which is why the guide says to switch its tools off.
+    """
     command = shlex.split(m.get("command", ""))
     if not command:
         raise UserError('Set command under [model] in config.toml, for example: command = "claude -p"')
@@ -84,8 +88,10 @@ def posting(j):
     body = j["description"]
     if len(body) > LONGEST:
         body = body[:LONGEST] + "\n[the rest of this posting was cut]"
-    return (f"<posting>\nCompany: {j['company']}\nTitle: {j['title']}\nLocation: {j['location']}\n"
-            f"Salary: {j['salary']}\nPosted: {j['posted']}\n\n{body or '[no description available]'}\n</posting>")
+    facts = (f"Company: {j['company']}\nTitle: {j['title']}\nLocation: {j['location']}\n"
+             f"Salary: {j['salary']}\nPosted: {j['posted']}\n\n{body or '[no description available]'}")
+    # Without "<" a posting cannot fake the closing tag and pass its own text off as our instructions.
+    return "<posting>\n" + facts.replace("<", "&lt;") + "\n</posting>"
 
 
 def judge(cfg, profile, j):
