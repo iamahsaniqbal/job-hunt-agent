@@ -98,8 +98,14 @@ command = 'claude -p --safe-mode --tools ""'
 ```
 
 The program starts this command in an empty folder, gives it the prompt on standard input, and reads what it prints. For
-Codex, use `codex exec --sandbox read-only --skip-git-repo-check -`. Postings are written by strangers, so switch the
-agent's tools off if it can, as the Claude line does. Codex cannot, so there it could still read files on your computer.
+Codex, the command is:
+
+```toml
+command = "codex exec --sandbox read-only --skip-git-repo-check --ignore-user-config --disable shell_tool --disable unified_exec --disable apps --disable plugins -c web_search=disabled -"
+```
+
+Postings are written by strangers, so both commands switch the agent's tools off. If you use another agent, do the same;
+otherwise a posting with hidden instructions could make it read files on your computer.
 
 ### An API with its own format
 

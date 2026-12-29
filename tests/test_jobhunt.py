@@ -182,6 +182,14 @@ class Connect(Base):
         config.init()
         self.cfg = config.load()
 
+        self.key_name = f"127_0_0_1_{self.server.server_port}_KEY"
+
+    def test_a_saved_key_never_goes_to_another_address(self):
+        config.SECRETS["API_EXAMPLE_COM_KEY"] = "OTHER"
+        Fake.replies = [(200, {"data": []}), chat("ready")]
+        self.answer(str(len(connect.SERVICES)), self.url, "", "m")
+        self.assertEqual([a[2]["Authorization"] for a in Fake.asked], [None, None])
+
     def answer(self, *typed):
         with patch("builtins.input", side_effect=typed), patch("sys.stdin.isatty", return_value=False), redirect_stdout(StringIO()):
             connect.run(self.cfg)
@@ -194,8 +202,8 @@ class Connect(Base):
         self.assertIn("# Claude, through Anthropic", text)
         self.assertNotIn("KEY123", text)
         config.SECRETS.clear()
-        self.assertEqual(config.load()["model"], {"provider": "openai", "base_url": self.url + "/v1", "model": "small-2", "api_key_env": "MODEL_API_KEY"})
-        self.assertEqual(config.secret("MODEL_API_KEY"), "KEY123")
+        self.assertEqual(config.load()["model"], {"provider": "openai", "base_url": self.url + "/v1", "model": "small-2", "api_key_env": self.key_name})
+        self.assertEqual(config.secret(self.key_name), "KEY123")
 
     def test_an_address_that_speaks_anthropic(self):
         Fake.replies = [(404, {}), (404, {}), (200, {"stop_reason": "end_turn", "content": [{"type": "text", "text": "ready"}]})]

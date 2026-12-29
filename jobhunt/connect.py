@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import tomllib
+from urllib.parse import urlsplit
 
 from . import config, model
 from .config import HOME, UserError
@@ -23,14 +24,16 @@ SERVICES = [
     ("Ollama, on this computer: no key", "openai", "http://localhost:11434/v1", ""),
     ("LM Studio, on this computer: no key", "openai", "http://localhost:1234/v1", ""),
     ("Claude Code: no key", "command", 'claude -p --safe-mode --tools ""', ""),
-    ("Codex: no key", "command", "codex exec --sandbox read-only --skip-git-repo-check -", ""),
-    ("Any other API: paste its address", "openai", "", "MODEL_API_KEY"),
+    # Both agents run with their tools off, because job postings are written by strangers.
+    ("Codex: no key", "command", "codex exec --sandbox read-only --skip-git-repo-check --ignore-user-config --disable shell_tool"
+     " --disable unified_exec --disable apps --disable plugins -c web_search=disabled -", ""),
+    ("Any other API: paste its address", "openai", "", ""),
 ]
 SETTINGS = ("provider", "base_url", "model", "api_key_env", "command", "url", "headers", "body", "answer")
 
 
-def ask_key(name):
-    saved = " (Enter keeps the saved one)" if config.SECRETS.get(name) else " (Enter if it needs none)" if name == "MODEL_API_KEY" else ""
+def ask_key(name, optional):
+    saved = " (Enter keeps the saved one)" if config.SECRETS.get(name) else " (Enter if it needs none)" if optional else ""
     prompt = f"Paste the API key{saved}. It stays hidden: "
     return (getpass.getpass(prompt) if sys.stdin.isatty() else input(prompt)).strip()
 
@@ -108,12 +111,15 @@ def run(cfg):
     if provider == "command":
         attempts = [{"provider": provider, "command": address}]
     else:
-        if not address:
+        unknown = not address
+        if unknown:
             address = re.sub(r"/(chat/completions|messages|models)?/*$", "", input("Address (starts with https://): ").strip())
             if not re.match(r"https?://[^\s/]+", address):
                 raise UserError("That is not a web address. It should look like https://api.example.com/v1")
+            # A key name of its own for each address, so a saved key is never sent to a different service.
+            key_name = re.sub(r"\W+", "_", urlsplit(address).netloc.rpartition("@")[2]).upper() + "_KEY"
         if key_name:
-            key = ask_key(key_name)
+            key = ask_key(key_name, optional=unknown)
             if key:
                 config.SECRETS[key_name] = key
         settings = {"provider": provider, "base_url": address}
@@ -126,7 +132,7 @@ def run(cfg):
         if config.SECRETS.get(key_name):
             settings["api_key_env"] = key_name
         attempts = [settings]
-        if key_name == "MODEL_API_KEY":  # unknown service: it may speak Anthropic's format instead
+        if unknown:  # it may speak Anthropic's format instead
             attempts.append({**settings, "provider": "anthropic", "base_url": address.removesuffix("/v1")})
 
     problems = []

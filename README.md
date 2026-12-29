@@ -189,6 +189,7 @@ The [guide](docs/GUIDE.md) walks through each of them.
 - **Against a stand-in server:** the API formats, Notion and the alerts.
 - **On Windows and macOS:** only the automatic tests.
 - **Not yet:** a full application sent from start to finish with this public version.
+- **Written from their documentation, not run here:** the Codex and Gemini CLI commands.
 
 If something breaks for you, please [open an issue](https://github.com/iamahsaniqbal/job-hunt-agent/issues).
 </details>
