@@ -182,10 +182,13 @@ class Connect(Base):
         config.init()
         self.cfg = config.load()
 
-        self.key_name = f"127_0_0_1_{self.server.server_port}_KEY"
+        self.key_name = connect.key_name_for(self.url)
 
     def test_a_saved_key_never_goes_to_another_address(self):
-        config.SECRETS["API_EXAMPLE_COM_KEY"] = "OTHER"
+        names = [connect.key_name_for(a) for a in ("https://api.example.com/v1", "https://api-example.com/v1", "http://api.example.com/v1",
+                                                   "https://api.example.com:8443/v1", "https://API.example.com/other")]
+        self.assertEqual((len(set(names)), names[0]), (4, names[4]))
+        config.SECRETS[names[0]] = "OTHER"
         Fake.replies = [(200, {"data": []}), chat("ready")]
         self.answer(str(len(connect.SERVICES)), self.url, "", "m")
         self.assertEqual([a[2]["Authorization"] for a in Fake.asked], [None, None])

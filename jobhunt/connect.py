@@ -1,5 +1,6 @@
 """./job connect: choose an AI, paste its key, pick a model. Tests it first, then writes config.toml and .env."""
 import getpass
+import hashlib
 import json
 import re
 import sys
@@ -30,6 +31,17 @@ SERVICES = [
     ("Any other API: paste its address", "openai", "", ""),
 ]
 SETTINGS = ("provider", "base_url", "model", "api_key_env", "command", "url", "headers", "body", "answer")
+
+
+def key_name_for(address):
+    """A name of its own for each address, so a saved key is never sent to a different service.
+
+    The readable part alone is not enough: api.example.com and api-example.com would look the same.
+    """
+    parts = urlsplit(address.lower())
+    host = parts.netloc.rpartition("@")[2]
+    mark = hashlib.sha256(f"{parts.scheme}://{host}".encode()).hexdigest()[:12]
+    return re.sub(r"\W+", "_", f"{host}_{mark}_key", flags=re.ASCII).upper()
 
 
 def ask_key(name, optional):
@@ -116,8 +128,7 @@ def run(cfg):
             address = re.sub(r"/(chat/completions|messages|models)?/*$", "", input("Address (starts with https://): ").strip())
             if not re.match(r"https?://[^\s/]+", address):
                 raise UserError("That is not a web address. It should look like https://api.example.com/v1")
-            # A key name of its own for each address, so a saved key is never sent to a different service.
-            key_name = re.sub(r"\W+", "_", urlsplit(address).netloc.rpartition("@")[2]).upper() + "_KEY"
+            key_name = key_name_for(address)
         if key_name:
             key = ask_key(key_name, optional=unknown)
             if key:
