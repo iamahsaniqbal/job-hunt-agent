@@ -317,7 +317,13 @@ class Secrets(Base):
 
     def test_control_characters_never_reach_the_terminal(self):
         self.assertEqual(sources.job("T", "A\x1b]0;x\x07", "B\x9b1m", "u")["company"], "A]0;x")
-        self.assertEqual(self.add(title="Admin\x1b[2J")["title"], "Admin[2J")
+        j = self.add(title="Admin\x1b[2J")
+        tracker.update(self.db, j["id"], reason="Good\x1b[2J")
+        self.assertEqual((j["title"], tracker.get(self.db, j["id"])["reason"]), ("Admin[2J", "Good[2J"))
+        code = ("from jobhunt import cli, config\ndef run(args):\n    print('a\\x1b[2Jb')\n    raise config.UserError('c\\x9bd')\n"
+                "cli.run = run\ncli.main()")
+        done = subprocess.run([sys.executable, "-c", code, "fetch"], cwd=config.REPO, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.stdout, done.stderr), ("a[2Jb\n", "Problem: cd\n"))
 
     def test_env_file_is_read_but_not_passed_on(self):
         env = Path(TMP.name) / ".env"

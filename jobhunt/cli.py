@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -7,6 +8,20 @@ import sys
 
 from . import connect, cv, mcp, model, notify, notion, pipeline, skills, sources, tracker
 from .config import HOME, REPO, UserError, init, load, profile
+from .net import clean
+
+
+class CleanOutput:
+    """Everything the program prints passes here, because job postings, services and models can all send control characters."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        return self.stream.write(clean(text))
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def words(value):
@@ -187,6 +202,8 @@ def main():
     """Run one command; problems the user can fix come out as one line."""
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8", errors="replace")  # Windows would otherwise trip over names like "Łódź"
+    os.environ["PYTHON_COLORS"] = "0"  # Python's own colours are control characters too
+    sys.stdout, sys.stderr = CleanOutput(sys.stdout), CleanOutput(sys.stderr)
     try:
         sys.exit(run(parser().parse_args()))
     except pipeline.FAILURES as e:

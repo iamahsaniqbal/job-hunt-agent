@@ -60,7 +60,7 @@ def update(db, job_id, **changes):
         if stage == "Applied":
             changes.setdefault("applied", date.today().isoformat())
     get(db, job_id)
-    changes = {k: json.dumps(v) if isinstance(v, list) else v for k, v in changes.items()}
+    changes = {k: json.dumps(v) if isinstance(v, list) else clean(v) if isinstance(v, str) else v for k, v in changes.items()}
     with db:
         db.execute(f"UPDATE jobs SET {','.join(f'{k}=?' for k in changes)}, notion_dirty=1 WHERE id=?",
                    [*changes.values(), job_id])
