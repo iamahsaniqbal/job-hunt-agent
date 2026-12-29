@@ -7,11 +7,42 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .config import SECRETS
+
 RETRY = {429, 500, 502, 503, 504, 529}
 
 
 class NetError(Exception):
     pass
+
+
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Keys stay with the site they are meant for: a redirect to another site is followed without our headers."""
+
+    def redirect_request(self, request, fp, code, message, headers, address):
+        new = super().redirect_request(request, fp, code, message, headers, address)
+        before, after = urllib.parse.urlsplit(request.full_url), urllib.parse.urlsplit(address)
+        if new and (before.scheme, before.netloc) != (after.scheme, after.netloc):
+            if before.scheme == "https" and after.scheme != "https":
+                raise NetError(f"{before.netloc} redirects to an address that is not secure")
+            new.headers = {"User-agent": "job-hunt-agent"}
+        return new
+
+
+OPENER = urllib.request.build_opener(SafeRedirect)
+
+
+def clean(text):
+    """Without control characters: text from strangers could otherwise move the cursor or recolour the terminal."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
+
+
+def hide_secrets(text):
+    """Some services repeat the key in their error message."""
+    for value in sorted(filter(lambda v: len(v) > 5, SECRETS.values()), key=len, reverse=True):
+        for form in (value, urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+            text = text.replace(form, "***")
+    return text
 
 
 def fill(part, values):
@@ -34,11 +65,11 @@ def fetch(url, body=None, headers=None, method=None, timeout=60, tries=3):
     for attempt in range(1, tries + 1):
         try:
             request = urllib.request.Request(url, data=data, headers=headers, method=method)
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with OPENER.open(request, timeout=timeout) as response:
                 return response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             with e:
-                detail = e.read(500).decode("utf-8", "replace")
+                detail = clean(hide_secrets(e.read(5000).decode("utf-8", "replace")))[:500]
             if e.code not in RETRY or attempt == tries:
                 raise NetError(f"{host} answered {e.code}: {detail}") from None
             wait = e.headers.get("Retry-After", "")

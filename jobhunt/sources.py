@@ -8,7 +8,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlencode
 
 from . import feeds
-from .net import fetch, fetch_json
+from .net import clean, fetch, fetch_json
 
 
 def text(markup):
@@ -31,8 +31,9 @@ def day(value):
 
 
 def job(source, company, title, url, location="", salary="", posted="", description=""):
-    return {"source": source, "company": (company or "").strip(), "title": (title or "").strip(), "url": url or "",
-            "location": location or "", "salary": salary or "", "posted": day(posted), "description": text(description)}
+    found = {"source": source, "company": (company or "").strip(), "title": (title or "").strip(), "url": url or "",
+             "location": location or "", "salary": salary or "", "posted": day(posted), "description": text(description)}
+    return {name: clean(value) for name, value in found.items()}
 
 
 def himalayas(query, opts):

@@ -61,4 +61,5 @@ def secret(name):
     value = SECRETS.get(name) or os.environ.get(name)
     if not value:
         raise UserError(f"{name} is not set. Add it to .env")
+    SECRETS[name] = value  # remembered, so that net.py can hide it in error messages
     return value

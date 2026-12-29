@@ -5,6 +5,7 @@ import sqlite3
 from datetime import date
 
 from .config import HOME, UserError
+from .net import clean
 
 # New = fetched but not judged yet.
 STAGES = ["New", "Saved", "Applied", "Interview", "Offer", "Rejected", "Not pursuing"]
@@ -41,7 +42,7 @@ def seen(db, j):
 
 def add(db, j):
     """Store a posting as New and return its number."""
-    row = {k: v for k, v in j.items() if k in EDITABLE | {"source", "posted"}}
+    row = {k: clean(v) if isinstance(v, str) else v for k, v in j.items() if k in EDITABLE | {"source", "posted"}}
     row |= {"key": key(j), "stage": "New", "found": date.today().isoformat()}
     marks = ",".join("?" * len(row))
     with db:

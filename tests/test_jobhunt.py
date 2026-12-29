@@ -32,6 +32,8 @@ class Fake(BaseHTTPRequestHandler):
         Fake.asked.append((self.command, self.path, self.headers, json.loads(self.rfile.read(size) or "null")))
         status, body = Fake.replies.pop(0)
         self.send_response(status)
+        if status == 302:
+            self.send_header("Location", body)
         self.end_headers()
         self.wfile.write((body if isinstance(body, str) else json.dumps(body)).encode())
 
@@ -295,6 +297,27 @@ class Secrets(Base):
             with self.assertRaises(net.NetError) as caught:
                 net.fetch(url, body={}, headers=headers)
             self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_a_redirect_to_another_site_does_not_get_the_key(self):
+        for target, expected in (("/there", "K"), (self.url.replace("127.0.0.1", "localhost") + "/there", None)):
+            Fake.replies, Fake.asked = [(302, target), (200, {})], []
+            net.fetch(self.url + "/here", headers={"X-Api-Key": "K"})
+            self.assertEqual([(a[1], a[2]["X-Api-Key"]) for a in Fake.asked], [("/here", "K"), ("/there", expected)])
+        request = net.urllib.request.Request("https://a.example/x")
+        with self.assertRaises(net.NetError):
+            net.SafeRedirect().redirect_request(request, None, 302, "", {}, "http://a.example/x")
+
+    def test_a_key_repeated_by_the_service_is_hidden(self):
+        config.SECRETS["ECHO_KEY"] = "topsecret/1"
+        self.addCleanup(config.SECRETS.pop, "ECHO_KEY")
+        Fake.replies = [(403, "bad key topsecret/1 or topsecret%2F1 \x1b[31m")]
+        with self.assertRaises(net.NetError) as caught:
+            net.fetch(self.url)
+        self.assertIn("bad key *** or *** [31m", str(caught.exception))
+
+    def test_control_characters_never_reach_the_terminal(self):
+        self.assertEqual(sources.job("T", "A\x1b]0;x\x07", "B\x9b1m", "u")["company"], "A]0;x")
+        self.assertEqual(self.add(title="Admin\x1b[2J")["title"], "Admin[2J")
 
     def test_env_file_is_read_but_not_passed_on(self):
         env = Path(TMP.name) / ".env"
