@@ -45,7 +45,7 @@ flowchart LR
     class E you
 ```
 
-| What you get | |
+| What you get | How |
 |---|---|
 | **It reads the whole ad** | Fit from 0 to 5 with a reason, the years they demand, and which skills you have and lack. |
 | **It cannot lie on your CV** | The AI may only reorder your bullet points. The program refuses any other change, so every word stays yours. |
