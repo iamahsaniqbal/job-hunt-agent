@@ -21,8 +21,8 @@ lever = []        # companies you like, by the name in jobs.lever.co/<name>
 country = ""                       # two letters, like "GB": only jobs open to people there
 seniority = "Entry-level,Mid-level"
 
-# ---- The model that reads postings. Pick ONE block and remove its # signs. ----
-# With none, your agent does the reading instead (see docs/GUIDE.md).
+# ---- The AI that reads postings. The easy way: ./job connect fills this in for you. ----
+# By hand: pick ONE block and remove its # signs. With none, your agent does the reading (see docs/GUIDE.md).
 [model]
 # Any OpenAI-compatible API: OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Mistral, a local model...
 # provider = "openai"
@@ -43,6 +43,15 @@ seniority = "Entry-level,Mid-level"
 # An agent you already pay for, with no API key. It gets the prompt on stdin and prints the answer:
 # provider = "command"
 # command = 'claude -p --safe-mode --tools ""'     # Codex: 'codex exec --sandbox read-only --skip-git-repo-check -'
+
+# Any API with a format of its own. {key}, {model} and {prompt} are filled in; answer is the path to the text:
+# provider = "custom"
+# url = "https://api.example.com/generate"
+# headers = { "X-Api-Key" = "{key}" }
+# body = { "model" = "{model}", "input" = "{prompt}" }
+# answer = "output.0.text"
+# model = "the-model-name"
+# api_key_env = "MODEL_API_KEY"
 
 # ---- The agent that fills in applications: ./job apply starts it. ----
 [agent]

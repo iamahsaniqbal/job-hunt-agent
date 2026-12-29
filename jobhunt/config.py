@@ -58,7 +58,7 @@ def profile():
 
 
 def secret(name):
-    value = os.environ.get(name) or SECRETS.get(name)
+    value = SECRETS.get(name) or os.environ.get(name)
     if not value:
         raise UserError(f"{name} is not set. Add it to .env")
     return value

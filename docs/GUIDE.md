@@ -39,7 +39,17 @@ You can also open the folder in your agent and say: *"Interview me and fill in p
 
 ## 3. Connect a model
 
-The model reads each posting and decides if it fits. Choose **one** of these in `config.toml` under `[model]`.
+The model reads each posting and decides if it fits. The easy way:
+
+```bash
+./job connect
+```
+
+Pick a service, paste your key (it stays hidden) and choose a model. It is tested first, and saved only if it answers. For a
+service that is not on the list, choose *Any other API* and paste its address. Run it again whenever you want to switch; your
+old settings stay in `config.toml` as comments.
+
+The rest of this step is for people who would rather write the settings themselves, under `[model]` in `config.toml`.
 
 ### Any API that speaks the OpenAI format
 
@@ -61,6 +71,8 @@ Then put the key in `.env`, under the same name: `OPENROUTER_API_KEY=...`
 | Groq | `https://api.groq.com/openai/v1` |
 | DeepSeek | `https://api.deepseek.com` |
 | Mistral | `https://api.mistral.ai/v1` |
+| xAI | `https://api.x.ai/v1` |
+| Together AI | `https://api.together.xyz/v1` |
 | Ollama, on your computer | `http://localhost:11434/v1` (no `api_key_env`) |
 | LM Studio, on your computer | `http://localhost:1234/v1` (no `api_key_env`) |
 
@@ -89,9 +101,30 @@ The program starts this command in an empty folder, gives it the prompt on stand
 Codex, use `codex exec --sandbox read-only --skip-git-repo-check -`. Postings are written by strangers, so switch the
 agent's tools off if it can, as the Claude line does. Codex cannot, so there it could still read files on your computer.
 
+### An API with its own format
+
+If a service speaks neither the OpenAI nor the Anthropic format, describe its request yourself:
+
+```toml
+[model]
+provider = "custom"
+url = "https://api.example.com/generate"
+headers = { "X-Api-Key" = "{key}" }
+body = { "model" = "{model}", "input" = "{prompt}" }
+answer = "output.0.text"
+model = "the-model-name"
+api_key_env = "MODEL_API_KEY"
+```
+
+- `{key}`, `{model}` and `{prompt}` are filled in for you, in the address, the headers and the body.
+- `answer` is the path to the text in the reply. `output.0.text` means: open `output`, take the first item, read its `text`.
+- The key goes in `.env` as `MODEL_API_KEY=...`
+
+The service must answer in one piece, as JSON. Streaming replies are not supported.
+
 ### No model at all
 
-Leave `[model]` empty and let your agent do the reading, as in step 4.
+Skip this step and let your agent do the reading, as in step 4.
 
 Now run `./job check`. It tests the feeds, the model, your CV, the alerts and Notion, and names whatever is wrong.
 

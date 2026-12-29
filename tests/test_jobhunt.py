@@ -11,11 +11,12 @@ from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 TMP = tempfile.TemporaryDirectory()
 os.environ["JOBHUNT_HOME"] = TMP.name
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from jobhunt import config, cv, model, net, notify, notion, pipeline, skills, sources, tracker  # noqa: E402
+from jobhunt import config, connect, cv, model, net, notify, notion, pipeline, skills, sources, tracker  # noqa: E402
 
 TEX = "\\begin{itemize}\n  \\item one\n  \\item two\n  \\item three\n\\end{itemize}\nText\n\\begin{itemize}\n  \\item only\n\\end{itemize}\n"
 GOOD = {"eligible": True, "fit": 4, "reason": "fits", "min_years": 1, "salary": "", "skills_have": ["DNS"],
@@ -170,6 +171,61 @@ class Model(Base):
         with self.assertRaises(model.ModelError), redirect_stdout(StringIO()):
             pipeline.score(self.cfg, self.db)
         self.assertEqual(len(tracker.rows(self.db, "New")), 1)
+
+
+class Connect(Base):
+    def setUp(self):
+        super().setUp()
+        for name in ("config.toml", ".env"):  # start from fresh example files, and leave none behind
+            (Path(TMP.name) / name).unlink()
+        config.SECRETS.clear()
+        config.init()
+        self.cfg = config.load()
+
+    def answer(self, *typed):
+        with patch("builtins.input", side_effect=typed), patch("sys.stdin.isatty", return_value=False), redirect_stdout(StringIO()):
+            connect.run(self.cfg)
+
+    def test_any_address(self):
+        Fake.replies = [(200, {"data": [{"id": "big-1"}, {"id": "small-1"}, {"id": "small-2"}]}), chat("ready")]
+        self.answer(str(len(connect.SERVICES)), self.url + "/v1/chat/completions", "KEY123", "small", "small-2")
+        self.assertEqual([a[1] for a in Fake.asked], ["/v1/models", "/v1/chat/completions"])
+        text = (Path(TMP.name) / "config.toml").read_text()
+        self.assertIn("# Claude, through Anthropic", text)
+        self.assertNotIn("KEY123", text)
+        config.SECRETS.clear()
+        self.assertEqual(config.load()["model"], {"provider": "openai", "base_url": self.url + "/v1", "model": "small-2", "api_key_env": "MODEL_API_KEY"})
+        self.assertEqual(config.secret("MODEL_API_KEY"), "KEY123")
+
+    def test_an_address_that_speaks_anthropic(self):
+        Fake.replies = [(404, {}), (404, {}), (200, {"stop_reason": "end_turn", "content": [{"type": "text", "text": "ready"}]})]
+        self.answer(str(len(connect.SERVICES)), self.url + "/v1", "", "m")
+        self.assertEqual(config.load()["model"], {"provider": "anthropic", "base_url": self.url, "model": "m"})
+
+    def test_nothing_is_saved_if_it_does_not_work(self):
+        before = [(Path(TMP.name) / f).read_text() for f in ("config.toml", ".env")]
+        Fake.replies = [(200, {"data": []}), (401, {}), (401, {})]
+        with self.assertRaises(config.UserError):
+            self.answer(str(len(connect.SERVICES)), self.url, "WRONG", "m")
+        self.assertEqual([(Path(TMP.name) / f).read_text() for f in ("config.toml", ".env")], before)
+
+    def test_switching_keeps_the_old_settings_as_comments(self):
+        old = '[model]\nprovider = "command"\ncommand = "x"\ntimeout_seconds = 9\n\n[cv]\nenabled = true\n'
+        new = connect.with_model(old, {"provider": "openai", "model": "ü"})
+        self.assertEqual(config.tomllib.loads(new), {"model": {"provider": "openai", "model": "ü", "timeout_seconds": 9}, "cv": {"enabled": True}})
+        self.assertIn('# command = "x"', new)
+        with self.assertRaises(config.UserError):
+            connect.with_model('[model]\nbody = """\nmany lines\n"""\n', {"provider": "openai"})
+
+    def test_own_format(self):
+        os.environ["TEST_KEY"] = "k"
+        self.cfg["model"] = {"provider": "custom", "url": self.url + "/run/{model}", "headers": {"X-Key": "{key}"}, "model": "m",
+                             "body": {"in": ["{prompt}"], "n": 1}, "answer": "out.0.text", "api_key_env": "TEST_KEY"}
+        Fake.replies = [(200, {"out": [{"text": "hi"}]}), (200, {"out": []})]
+        self.assertEqual(model.ask(self.cfg, "show {key}"), "hi")
+        self.assertEqual((Fake.asked[0][1], Fake.asked[0][2]["x-key"], Fake.asked[0][3]), ("/run/m", "k", {"in": ["show {key}"], "n": 1}))
+        with self.assertRaises(model.ModelError):
+            model.ask(self.cfg, "p")
 
 
 class Secrets(Base):

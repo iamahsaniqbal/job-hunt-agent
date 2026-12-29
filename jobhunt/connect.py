@@ -1,0 +1,148 @@
+"""./job connect: choose an AI, paste its key, pick a model. Tests it first, then writes config.toml and .env."""
+import getpass
+import json
+import re
+import sys
+import tomllib
+
+from . import config, model
+from .config import HOME, UserError
+from .net import NetError, fetch_json
+
+# Shown name, provider, address or command, and what its key is called in .env ("" = needs no key)
+SERVICES = [
+    ("OpenAI", "openai", "https://api.openai.com/v1", "OPENAI_API_KEY"),
+    ("Claude (Anthropic)", "anthropic", "https://api.anthropic.com", "ANTHROPIC_API_KEY"),
+    ("Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    ("OpenRouter: hundreds of models, one key", "openai", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    ("Groq", "openai", "https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    ("DeepSeek", "openai", "https://api.deepseek.com", "DEEPSEEK_API_KEY"),
+    ("Mistral", "openai", "https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
+    ("xAI", "openai", "https://api.x.ai/v1", "XAI_API_KEY"),
+    ("Together AI", "openai", "https://api.together.xyz/v1", "TOGETHER_API_KEY"),
+    ("Ollama, on this computer: no key", "openai", "http://localhost:11434/v1", ""),
+    ("LM Studio, on this computer: no key", "openai", "http://localhost:1234/v1", ""),
+    ("Claude Code: no key", "command", 'claude -p --safe-mode --tools ""', ""),
+    ("Codex: no key", "command", "codex exec --sandbox read-only --skip-git-repo-check -", ""),
+    ("Any other API: paste its address", "openai", "", "MODEL_API_KEY"),
+]
+SETTINGS = ("provider", "base_url", "model", "api_key_env", "command", "url", "headers", "body", "answer")
+
+
+def ask_key(name):
+    saved = " (Enter keeps the saved one)" if config.SECRETS.get(name) else " (Enter if it needs none)" if name == "MODEL_API_KEY" else ""
+    prompt = f"Paste the API key{saved}. It stays hidden: "
+    return (getpass.getpass(prompt) if sys.stdin.isatty() else input(prompt)).strip()
+
+
+def list_models(settings, key):
+    if settings["provider"] == "anthropic":
+        url, headers = settings["base_url"] + "/v1/models?limit=1000", {"x-api-key": key, "anthropic-version": model.ANTHROPIC_VERSION}
+    else:
+        url, headers = settings["base_url"] + "/models", {"Authorization": f"Bearer {key}"} if key else {}
+    return sorted(entry["id"] for entry in fetch_json(url, headers=headers, timeout=20)["data"])
+
+
+def choose_model(names):
+    def show(some):
+        print("".join(f"  {n}\n" for n in some[:30]) + (f"  ...and {len(some) - 30} more" if len(some) > 30 else ""))
+
+    if names:
+        show(names)
+    while True:
+        text = input("Model name" + (", or part of it to search: " if names else ": ")).strip()
+        hits = [n for n in names if text.lower() in n.lower()]
+        if not text:
+            continue
+        if text in names or not names:
+            return text
+        if len(hits) == 1:
+            print(f"  Using {hits[0]}")
+            return hits[0]
+        if hits:
+            show(hits)
+        elif input(f"  {text} is not on their list. Use it anyway? [y/N] ").strip().lower() == "y":
+            return text
+
+
+def with_model(text, settings):
+    """config.toml with a new [model]. Old active settings there become comments; everything else stays as it was."""
+    before, header, after = re.split(r"(?m)^(\[model\][^\n]*\n)", text, maxsplit=1) if re.search(r"(?m)^\[model\]", text) else (text + "\n", "[model]\n", "")
+    end = re.search(r"(?m)^\[", after)
+    section, rest = (after[:end.start()], after[end.start():]) if end else (after, "")
+    section = re.sub(rf"(?m)^(?=(?:{'|'.join(SETTINGS)})\s*=)", "# ", section)
+    new = before + header + "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in settings.items()) + section + rest
+    try:
+        old, parsed = tomllib.loads(text), tomllib.loads(new)
+        if {**old, "model": 0} == {**parsed, "model": 0} and settings.items() <= parsed["model"].items():
+            return new
+    except tomllib.TOMLDecodeError:
+        pass
+    raise UserError("config.toml could not be changed safely. Put this under [model] yourself:\n"
+                    + "\n".join(f"{k} = {json.dumps(v)}" for k, v in settings.items()))
+
+
+def save_key(name, key):
+    path = HOME / ".env"
+    if not path.exists():
+        path.touch(0o600)
+    text = path.read_text(encoding="utf-8")
+    line = f"{name}={key}"
+    if re.search(rf"(?m)^{name}=", text):
+        text = re.sub(rf"(?m)^{name}=.*$", lambda _: line, text)
+    else:
+        text = text.rstrip("\n") + f"\n{line}\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def run(cfg):
+    print("Which AI should read the job postings?\n")
+    for n, service in enumerate(SERVICES, 1):
+        print(f"  {n:>2}  {service[0]}")
+    choice = input("\nNumber: ").strip()
+    if not choice.isdigit() or not 1 <= int(choice) <= len(SERVICES):
+        raise UserError(f"Type a number from 1 to {len(SERVICES)}")
+    _, provider, address, key_name = SERVICES[int(choice) - 1]
+
+    key = ""
+    if provider == "command":
+        attempts = [{"provider": provider, "command": address}]
+    else:
+        if not address:
+            address = re.sub(r"/(chat/completions|messages|models)?/*$", "", input("Address (starts with https://): ").strip())
+            if not re.match(r"https?://[^\s/]+", address):
+                raise UserError("That is not a web address. It should look like https://api.example.com/v1")
+        if key_name:
+            key = ask_key(key_name)
+            if key:
+                config.SECRETS[key_name] = key
+        settings = {"provider": provider, "base_url": address}
+        try:
+            names = list_models(settings, config.SECRETS.get(key_name, ""))
+        except (NetError, KeyError, TypeError) as e:
+            print(f"  Their list of models could not be read ({e}), so type the name yourself.")
+            names = []
+        settings["model"] = choose_model(names)
+        if config.SECRETS.get(key_name):
+            settings["api_key_env"] = key_name
+        attempts = [settings]
+        if key_name == "MODEL_API_KEY":  # unknown service: it may speak Anthropic's format instead
+            attempts.append({**settings, "provider": "anthropic", "base_url": address.removesuffix("/v1")})
+
+    problems = []
+    for settings in attempts:
+        print("Testing...")
+        try:
+            answer = model.ask({**cfg, "model": settings}, "Reply with the single word: ready")
+            break
+        except (NetError, model.ModelError, UserError) as e:
+            problems.append(str(e))
+    else:
+        hint = "\nIf this API has a format of its own, see 'An API with its own format' in docs/GUIDE.md." if len(attempts) > 1 else ""
+        raise UserError("It did not work, so nothing was saved.\n  " + "\n  ".join(problems) + hint)
+
+    path = HOME / "config.toml"
+    path.write_text(with_model(path.read_text(encoding="utf-8"), settings), encoding="utf-8")
+    if key:
+        save_key(key_name, key)
+    print(f"It answered: {answer.strip()[:60]}\nSaved. Next: ./job discover")

@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from . import cv, mcp, model, notify, notion, pipeline, skills, sources, tracker
+from . import connect, cv, mcp, model, notify, notion, pipeline, skills, sources, tracker
 from .config import HOME, REPO, UserError, init, load, profile
 
 
@@ -17,6 +17,7 @@ def parser():
     p = argparse.ArgumentParser(prog="job", description="Finds jobs, judges them against your profile, builds CVs and keeps track.")
     s = p.add_subparsers(dest="command", required=True, metavar="command")
     s.add_parser("init", help="create your private settings files (never overwrites)")
+    s.add_parser("connect", help="connect an AI: any API, a local model, or an agent you already have")
     s.add_parser("check", help="test every connection you have set up")
     s.add_parser("discover", help="find, judge, build CVs and report: the whole pipeline")
     s.add_parser("fetch", help="only read the feeds; an agent can judge the new postings")
@@ -92,7 +93,7 @@ def check(cfg, db):
     if model.configured(cfg):
         report("model", lambda: "answered " + repr(model.ask(cfg, "Reply with the single word: ready").strip()[:40]))
     else:
-        print("  -       model: none set up, so an agent has to judge the postings")
+        print("  -       model: none yet. Run ./job connect, or let your agent judge the postings")
     for track in cfg["cv"].get("tracks", {}) if cfg["cv"].get("enabled", True) else []:
         sample = {"id": 0, "company": "check", "title": track, "track": track, "description": ""}
         report(f"CV '{track}'", lambda: cv.build(cfg, sample, {}))
@@ -105,11 +106,13 @@ def run(args):
     if args.command == "init":
         made = init()
         print("Created " + ", ".join(made) if made else "Everything is already there.")
-        print("Next: write about yourself in profile.md, set your search in config.toml, then run ./job check")
+        print("Next: write about yourself in profile.md, set your search in config.toml, then run ./job connect")
         return
     if args.command == "mcp":
         return mcp.serve()
     cfg, db = load(), tracker.connect()
+    if args.command == "connect":
+        return connect.run(cfg)
     if args.command == "check":
         return 0 if check(cfg, db) else 1
     if args.command == "discover":
@@ -176,9 +179,12 @@ def run(args):
 
 
 def main():
+    """Run one command; problems the user can fix come out as one line."""
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8", errors="replace")  # Windows would otherwise trip over names like "Łódź"
     try:
         sys.exit(run(parser().parse_args()))
     except pipeline.FAILURES as e:
         sys.exit(f"Problem: {e}")
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("Stopped.")

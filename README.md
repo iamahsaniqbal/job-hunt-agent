@@ -1,72 +1,199 @@
-# job-hunt-agent
+<p align="center">
+  <img src="docs/images/hero.svg" width="100%" alt="A newspaper page of job adverts headed Situations Vacant. Pen strokes cross out every advert except one, which is circled: IT support engineer, remote. Title: Job Hunt Agent. Reads every ad. Crosses out the wrong ones. Circles yours.">
+</p>
 
-Finds jobs, reads every posting against your real profile, builds a CV for the good ones, keeps track of them, and
-helps your AI agent fill in the applications. It runs on your own computer, with **any AI model** and **any AI agent**.
+<p align="center">
+  <a href="https://github.com/iamahsaniqbal/job-hunt-agent/actions/workflows/test.yml"><img src="https://github.com/iamahsaniqbal/job-hunt-agent/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-1b3fc4" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/pip%20install-nothing-1b3fc4" alt="No packages to install">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1b3fc4" alt="MIT license"></a>
+</p>
 
+<p align="center">
+  <a href="#start"><b>Start</b></a> ·
+  <a href="#connect-any-ai"><b>Connect any AI</b></a> ·
+  <a href="#connect-any-agent"><b>Connect any agent</b></a> ·
+  <a href="docs/GUIDE.md"><b>Full guide</b></a>
+</p>
+
+Most job ads are not for you. They want ten years, another passport, or fifty dollars for a "starter kit". This program
+reads them all on your own computer, compares each one with what you can really do, and keeps the few worth your time. Then
+it builds a CV for each and helps your AI agent fill in the forms.
+
+```console
+$ ./job discover
+Read 315 postings, 19 new ones match your search.
+Judged 19 postings, saved 2. 0 left for next time.
+  [12] 4/5  IT Support Engineer at Example Ltd: Meets every main requirement except Intune.
+  [7]  3/5  Junior Sysadmin at Sample Studio: Good match on Linux and DNS, but asks for some VMware.
+
+$ ./job apply 12
 ```
-job feeds ──► title filter ──► model reads each posting ──► your job list ──► CV per job ──► you + your agent apply
-(5 public)    (free, instant)  (any API, any agent,          (SQLite,          (bullets       (browser, with your
-                                or a local model)             Notion copy)      reordered)     approval)
-                                          │
-                                          └──► alerts on Telegram, WhatsApp, Slack, Discord or email
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["<b>Find</b><br/>public job feeds"] --> B["<b>Sift</b><br/>titles and dates"]
+    B --> C["<b>Read</b><br/>your AI scores 0 to 5"]
+    C --> D["<b>Tailor</b><br/>a CV per job"]
+    D --> E["<b>Apply</b><br/>you say yes, the agent types"]
+    C -.-> F["<b>Tell you</b><br/>phone, email or Notion"]
+    classDef step fill:#f5cdb9,stroke:#231815,color:#231815
+    classDef you fill:#1b3fc4,stroke:#1b3fc4,color:#ffffff
+    class A,B,C,D,F step
+    class E you
 ```
 
-## Start in five minutes
+| What you get | |
+|---|---|
+| **It reads the whole ad** | Fit from 0 to 5 with a reason, the years they demand, and which skills you have and lack. |
+| **It cannot lie on your CV** | The AI may only reorder your bullet points. The program refuses any other change, so every word stays yours. |
+| **It spots the traps** | "Pay before you start", missing company names and hidden deal-breakers are filed away, with the reason. |
+| **It shows what to learn** | Once a week and once a month: the skills employers asked for most, and the gaps that cost you the most jobs. |
+| **It remembers** | Every job from New to Offer, on your computer, with an optional copy in Notion. |
 
-You need Python 3.11 or newer. There is nothing to install with pip.
+## Start
+
+You need Python 3.11 or newer. LaTeX is optional: it is only for making a CV per job.
 
 ```bash
 git clone https://github.com/iamahsaniqbal/job-hunt-agent
 cd job-hunt-agent
-./job init        # makes your private files: profile.md, config.toml, .env and cv/
+./job init       # makes your private files
+./job connect    # connects your AI
 ```
 
-1. Write about yourself in `profile.md`.
-2. Set your job titles in `config.toml`, and pick a model there (next section).
-3. Run `./job check` to test it all, then `./job discover`.
+Now write about yourself in `profile.md`, set your job titles in `config.toml`, and run:
+
+```bash
+./job check      # tests everything you connected
+./job discover   # finds your first jobs
+```
 
 On Windows, write `python job` instead of `./job`.
 
-The full walk-through is in **[docs/GUIDE.md](docs/GUIDE.md)**.
-
 ## Connect any AI
 
-| You have | Do this |
+`./job connect` asks which AI you want, takes your key, lists the models and tests the one you pick. Nothing is saved until
+it answers.
+
+```console
+$ ./job connect
+Which AI should read the job postings?
+
+   1  OpenAI
+   2  Claude (Anthropic)
+   3  Google Gemini
+   4  OpenRouter: hundreds of models, one key
+   5  Groq
+   6  DeepSeek
+   7  Mistral
+   8  xAI
+   9  Together AI
+  10  Ollama, on this computer: no key
+  11  LM Studio, on this computer: no key
+  12  Claude Code: no key
+  13  Codex: no key
+  14  Any other API: paste its address
+
+Number: 14
+Address (starts with https://): https://api.example.com/v1
+```
+
+- **Your service is not on the list?** Choose *Any other API* and paste its address. It works out whether the service speaks
+  the OpenAI or the Anthropic format.
+- **It speaks neither?** Describe the request in five lines of `config.toml`.
+  [Here is how](docs/GUIDE.md#an-api-with-its-own-format).
+- **You want to keep everything private?** Use Ollama or LM Studio, and nothing about you leaves your computer.
+- **No key at all?** Let Claude Code or Codex do the reading, or skip this step and let your agent run the show.
+
+## Connect any agent
+
+**Agents with a terminal**, such as Claude Code, Codex, Gemini CLI or Cursor: open this folder and say what you want. They
+read their [instructions](AGENTS.md) by themselves.
+
+> Find new jobs for me, judge them, and show me the best five.
+
+**Every other agent** connects through MCP, the common plug for AI tools:
+
+<details>
+<summary><b>Claude Code</b></summary>
+
+```bash
+claude mcp add jobhunt -- python3 /full/path/job-hunt-agent/job mcp
+```
+</details>
+
+<details>
+<summary><b>Codex</b></summary>
+
+```bash
+codex mcp add jobhunt -- python3 /full/path/job-hunt-agent/job mcp
+```
+</details>
+
+<details>
+<summary><b>Gemini CLI</b></summary>
+
+```bash
+gemini mcp add jobhunt python3 /full/path/job-hunt-agent/job mcp
+```
+</details>
+
+<details>
+<summary><b>Claude Desktop, Cursor, VS Code</b></summary>
+
+```json
+{
+  "mcpServers": {
+    "jobhunt": { "command": "python3", "args": ["/full/path/job-hunt-agent/job", "mcp"] }
+  }
+}
+```
+
+VS Code calls the outer word `servers` instead of `mcpServers`. The [guide](docs/GUIDE.md#4-connect-an-agent) says which
+file to put it in.
+</details>
+
+## Connect the rest
+
+| Part | What works |
 |---|---|
-| An API key for OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Mistral or similar | `provider = "openai"` with that service's address |
-| A Claude API key | `provider = "anthropic"` |
-| A model on your own computer (Ollama, LM Studio) | `provider = "openai"` with a `localhost` address; no key, nothing leaves your machine |
-| Claude Code, Codex or another command-line agent, and no API key | `provider = "command"` |
-| Any agent, and you want it to run everything | Open this folder in it. It reads [AGENTS.md](AGENTS.md) by itself |
-| A desktop app without a terminal (Claude Desktop, Cursor, VS Code) | Add `./job mcp` as an MCP server |
+| **Job feeds** | Himalayas, Remotive, We Work Remotely, and any company on Greenhouse or Lever. No logins and no scraping. |
+| **Jobs you found yourself** | `./job add` takes any posting you paste in. |
+| **Alerts** | Telegram, WhatsApp, Slack, Discord or email. If one fails, it tries the next. |
+| **Notion** | One command creates the database, and your list is copied there. |
+| **Schedule** | One hourly line. It does what is due and catches up after your computer was asleep. |
 
-## What it does
+The [guide](docs/GUIDE.md) walks through each of them.
 
-- **Finds** jobs on Himalayas, Remotive, We Work Remotely, and the Greenhouse and Lever pages of companies you name.
-  These are public feeds, so there is no login and no scraping. `./job add` takes anything you found elsewhere.
-- **Judges** each posting: fit from 0 to 5, a reason, years demanded, and the skills you have and lack.
-- **Builds a CV** per job. The model may only change the *order* of your bullet points. The program enforces that, so a
-  tailored CV can never claim something you did not write.
-- **Tracks** every job from New to Offer, with an optional copy in Notion.
-- **Tells you** when something good turns up, and which skills to learn next, once a week and once a month.
-- **Applies** with you: `./job apply` starts your agent, which fills in forms from your profile and asks before sending.
+## Your data stays yours
 
-## Your data
+- Your profile, CVs, keys and job list live in this folder and are ignored by git, so they cannot slip into a commit.
+- Your profile and the ad go to the AI you chose, and nowhere else. With a local model they go nowhere.
+- Alerts go only to the address in your own settings. Nothing written in a job ad can change that.
 
-- `profile.md`, `config.toml`, `.env`, `cv/`, `applications/` and `jobs.db` stay on your computer and are ignored by git.
-- Your profile and the posting go to whichever model you choose. Use a local model if you want to keep them to yourself.
-- Alerts go only to the address in your `.env`. Nothing in a job posting can change that.
+## Before you let it apply
 
-## Good to know
+- The agent is told to show you every form before it sends it, and to stop at passwords, sign-ups, CAPTCHAs and payments.
+  That is an instruction, not a lock, so stay near the screen.
+- Some sites, LinkedIn among them, forbid automated use and may restrict your account. Read their terms first.
+- An AI can misjudge an ad. Read it yourself before you apply.
 
-- Some job sites, LinkedIn among them, forbid automated use and may restrict your account. Read their terms before you
-  let an agent loose there.
-- The agent instructions tell agents to stop at passwords, sign-ups, CAPTCHAs and payments. Those are yours to do.
-- Judgements come from a model, so they can be wrong. Read a posting before you apply.
-- Tried for real: the job feeds, Claude Code as the model, an agent over MCP, and the LaTeX build, on Linux. Tested only
-  against a stand-in server: the API formats, Notion and the alerts. On Windows and macOS only the automatic tests have run.
-  Reports are welcome.
+<details>
+<summary><b>What has been tested, honestly</b></summary>
 
-## License
+- **For real, on Linux:** the job feeds, Claude Code as the model, OpenRouter's model list, an agent over MCP, and the CV
+  builder.
+- **Against a stand-in server:** the API formats, Notion and the alerts.
+- **On Windows and macOS:** only the automatic tests.
+- **Not yet:** a full application sent from start to finish with this public version.
 
-[MIT](LICENSE)
+If something breaks for you, please [open an issue](https://github.com/iamahsaniqbal/job-hunt-agent/issues).
+</details>
+
+## Help build it
+
+A new job feed is one short function in [`jobhunt/sources.py`](jobhunt/sources.py). Run `python3 -m unittest` before you
+send a pull request. [MIT license](LICENSE).

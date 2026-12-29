@@ -12,6 +12,7 @@ and never ask for a secret in chat: the owner puts those in `.env`, which you sh
 
 | Command | What it does |
 |---|---|
+| `./job connect` | Connects an AI model. It asks for a key, so the owner runs it, not you |
 | `./job check` | Tests every connection |
 | `./job discover` | The whole pipeline, if a model is set up |
 | `./job fetch` | Only reads the feeds; new postings land in the stage New |

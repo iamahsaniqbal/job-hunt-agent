@@ -1,5 +1,6 @@
-"""The model that reads job postings: any OpenAI-compatible API, Anthropic's API, or any command-line agent."""
+"""The model that reads job postings: any web API, or any command-line agent."""
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 from .config import UserError, secret
 from .net import NetError, fetch_json
 
+ANTHROPIC_VERSION = "2026-10-21"
 LONGEST = 30_000  # characters of a posting shown to the model; longer ones are cut with a visible note
 
 
@@ -24,10 +26,11 @@ def ask(cfg, prompt):
     provider = m.get("provider")
     if provider == "command":
         return run_command(m, prompt)
-    if provider not in ("openai", "anthropic"):
-        raise UserError('Set provider under [model] in config.toml to "openai", "anthropic" or "command"')
-    if not m.get("model"):
-        raise UserError("Set the model name under [model] in config.toml")
+    if provider not in ("openai", "anthropic", "custom"):
+        raise UserError("No model is set up. Run: ./job connect")
+    needed = {"openai": ("base_url", "model"), "anthropic": ("model",), "custom": ("url", "body", "answer")}[provider]
+    if missing := [name for name in needed if not m.get(name)]:
+        raise UserError(f"Under [model] in config.toml, set: {', '.join(missing)}")
     key = secret(m["api_key_env"]) if m.get("api_key_env") else ""
     messages = [{"role": "user", "content": prompt}]
     timeout = m.get("timeout_seconds", 300)
@@ -36,18 +39,37 @@ def ask(cfg, prompt):
             reply = fetch_json(
                 m.get("base_url", "https://api.anthropic.com").rstrip("/") + "/v1/messages",
                 body={"model": m["model"], "max_tokens": 16000, "messages": messages},
-                headers={"x-api-key": key, "anthropic-version": "2026-10-21"}, timeout=timeout)
+                headers={"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION}, timeout=timeout)
             if reply.get("stop_reason") != "end_turn":
                 raise ModelError(f"the model stopped early ({reply.get('stop_reason')})")
             return "".join(b["text"] for b in reply["content"] if b.get("type") == "text")
-        if not m.get("base_url"):
-            raise UserError("Set base_url under [model] in config.toml")
+        if provider == "custom":
+            return custom(m, key, prompt, timeout)
         reply = fetch_json(m["base_url"].rstrip("/") + "/chat/completions",
                            body={"model": m["model"], "messages": messages},
                            headers={"Authorization": f"Bearer {key}"} if key else {}, timeout=timeout)
         return reply["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError) as e:
+    except (KeyError, IndexError, TypeError, ValueError) as e:
         raise ModelError(f"the reply had an unexpected shape ({type(e).__name__}: {e})") from None
+
+
+def custom(m, key, prompt, timeout):
+    """An API with a format of its own: config.toml describes the request and where the answer is."""
+    values = {"key": key, "model": m.get("model", ""), "prompt": prompt}
+
+    def fill(part):
+        if isinstance(part, str):  # one pass, so that a posting containing "{key}" stays as it is
+            return re.sub(r"\{(key|model|prompt)\}", lambda found: values[found[1]], part)
+        if isinstance(part, dict):
+            return {name: fill(value) for name, value in part.items()}
+        return [fill(value) for value in part] if isinstance(part, list) else part
+
+    reply = fetch_json(fill(m["url"]), body=fill(m["body"]), headers=fill(m.get("headers", {})), timeout=timeout)
+    for step in m["answer"].split("."):
+        reply = reply[int(step)] if isinstance(reply, list) else reply[step]
+    if not isinstance(reply, str):
+        raise TypeError(f"{m['answer']} is not text")
+    return reply
 
 
 def run_command(m, prompt):
