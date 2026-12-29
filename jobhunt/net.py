@@ -1,6 +1,7 @@
 """One small HTTP helper, so the project needs nothing outside Python itself."""
 import http.client
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -11,6 +12,15 @@ RETRY = {429, 500, 502, 503, 504, 529}
 
 class NetError(Exception):
     pass
+
+
+def fill(part, values):
+    """Put values into {placeholders}, through lists and objects. One pass, so a value's own braces stay as they are."""
+    if isinstance(part, str):
+        return re.sub(r"\{(\w+)\}", lambda found: values.get(found[1], found[0]), part)
+    if isinstance(part, dict):
+        return {name: fill(value, values) for name, value in part.items()}
+    return [fill(value, values) for value in part] if isinstance(part, list) else part
 
 
 def fetch(url, body=None, headers=None, method=None, timeout=60, tries=3):

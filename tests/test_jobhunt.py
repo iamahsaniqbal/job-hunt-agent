@@ -33,7 +33,7 @@ class Fake(BaseHTTPRequestHandler):
         status, body = Fake.replies.pop(0)
         self.send_response(status)
         self.end_headers()
-        self.wfile.write(json.dumps(body).encode())
+        self.wfile.write((body if isinstance(body, str) else json.dumps(body)).encode())
 
     do_GET = do_POST = do_PATCH = answer
 
@@ -173,7 +173,7 @@ class Model(Base):
         self.assertEqual(len(tracker.rows(self.db, "New")), 1)
 
 
-class Connect(Base):
+class FreshFiles(Base):
     def setUp(self):
         super().setUp()
         for name in ("config.toml", ".env"):  # start from fresh example files, and leave none behind
@@ -184,6 +184,8 @@ class Connect(Base):
 
         self.key_name = connect.key_name_for(self.url)
 
+
+class Connect(FreshFiles):
     def test_a_saved_key_never_goes_to_another_address(self):
         names = [connect.key_name_for(a) for a in ("https://api.example.com/v1", "https://api-example.com/v1", "http://api.example.com/v1",
                                                    "https://api.example.com:8443/v1", "https://API.example.com/other")]
@@ -237,6 +239,54 @@ class Connect(Base):
         self.assertEqual((Fake.asked[0][1], Fake.asked[0][2]["x-key"], Fake.asked[0][3]), ("/run/m", "k", {"in": ["show {key}"], "n": 1}))
         with self.assertRaises(model.ModelError):
             model.ask(self.cfg, "p")
+
+
+class AnyFeed(FreshFiles):
+    def add(self, reply, *typed, **options):
+        Fake.replies = [(200, reply)]
+        with patch("builtins.input", side_effect=typed), patch("sys.stdin.isatty", return_value=False), redirect_stdout(StringIO()):
+            connect.add_feed(self.cfg, self.url + "/jobs", **options)
+        self.cfg = config.load()
+        return self.cfg["feeds"][-1]
+
+    def read(self, reply, **settings):
+        Fake.replies = [(200, reply)]
+        return sources.added({"name": "Mine", "url": self.url, **settings}, None)
+
+    def test_finds_the_fields_by_itself_and_sends_the_key(self):
+        reply = {"meta": [{"name": "page"}], "result": {"items": [
+            {"legal": "notice"}, {"jobTitle": "IT Support", "employer": {"display_name": "A &amp; B"}, "redirect_url": "https://x/1",
+                                  "locations": [{"name": "Paris"}, {"name": "Rome"}], "created": 1797465600, "description": "<p>Hi</p>"}]}}
+        feed = self.add(reply, "K1", "y", header="X-Api-Key: {key}")
+        self.assertEqual(Fake.asked[0][2]["X-Api-Key"], "K1")
+        self.assertNotIn("K1", (Path(TMP.name) / "config.toml").read_text())
+        Fake.replies = [(200, reply)]
+        self.cfg["sources"] = {}
+        jobs, errors = sources.fetch_all(self.cfg)
+        self.assertEqual((errors, jobs), ({}, [{"source": feed["name"], "company": "A & B", "title": "IT Support", "url": "https://x/1",
+                                               "location": "Paris, Rome", "salary": "", "posted": "2026-12-17", "description": "Hi"}]))
+        with self.assertRaises(config.UserError):  # the same address twice
+            self.add(reply, "", "y")
+
+    def test_key_in_the_address(self):
+        Fake.replies = [(200, [{"title": "T", "company": "C", "url": "https://x"}])]
+        with patch("builtins.input", side_effect=["K2", "y"]), patch("sys.stdin.isatty", return_value=False), redirect_stdout(StringIO()):
+            connect.add_feed(self.cfg, self.url + "/jobs?k={key}")
+        self.assertEqual((Fake.asked[0][1], Fake.asked[0][2]["Authorization"]), ("/jobs?k=K2", None))
+
+    def test_rss_even_with_a_bare_ampersand(self):
+        found = self.read('<?xml version="1.0"?><rss><channel><item><title>Sysadmin at Acme</title><link>https://x/?a=1&b=2</link>'
+                          "<pubDate>Thu, 17 Dec 2026 03:42:29 +0000</pubDate></item></channel></rss>")[0]
+        self.assertEqual((found["title"], found["company"], found["url"], found["posted"]), ("Sysadmin", "Acme", "https://x/?a=1&b=2", "2026-12-17"))
+
+    def test_fields_can_be_named(self):
+        found = self.read({"a": [{"x": {"t": "Admin"}, "who": "Acme", "go": "https://x"}]}, jobs="a", title="x.t", company="who", link="go")[0]
+        self.assertEqual((found["title"], found["company"], found["url"]), ("Admin", "Acme", "https://x"))
+
+    def test_a_reply_without_jobs_is_refused(self):
+        for reply in ("<html><p>Hello</html>", "hello", {"jobs": []}, [{"title": "T", "url": "javascript:alert(1)"}]):
+            with self.assertRaises(config.UserError):
+                self.read(reply)
 
 
 class Secrets(Base):

@@ -1,13 +1,12 @@
 """The model that reads job postings: any web API, or any command-line agent."""
 import json
-import re
 import shlex
 import shutil
 import subprocess
 import tempfile
 
 from .config import UserError, secret
-from .net import NetError, fetch_json
+from .net import NetError, fetch_json, fill
 
 ANTHROPIC_VERSION = "2026-10-21"
 LONGEST = 30_000  # characters of a posting shown to the model; longer ones are cut with a visible note
@@ -56,15 +55,7 @@ def ask(cfg, prompt):
 def custom(m, key, prompt, timeout):
     """An API with a format of its own: config.toml describes the request and where the answer is."""
     values = {"key": key, "model": m.get("model", ""), "prompt": prompt}
-
-    def fill(part):
-        if isinstance(part, str):  # one pass, so that a posting containing "{key}" stays as it is
-            return re.sub(r"\{(key|model|prompt)\}", lambda found: values[found[1]], part)
-        if isinstance(part, dict):
-            return {name: fill(value) for name, value in part.items()}
-        return [fill(value) for value in part] if isinstance(part, list) else part
-
-    reply = fetch_json(fill(m["url"]), body=fill(m["body"]), headers=fill(m.get("headers", {})), timeout=timeout)
+    reply = fetch_json(fill(m["url"], values), body=fill(m["body"], values), headers=fill(m.get("headers", {}), values), timeout=timeout)
     for step in m["answer"].split("."):
         reply = reply[int(step)] if isinstance(reply, list) else reply[step]
     if not isinstance(reply, str):

@@ -13,6 +13,7 @@ and never ask for a secret in chat: the owner puts those in `.env`, which you sh
 | Command | What it does |
 |---|---|
 | `./job connect` | Connects an AI model. It asks for a key, so the owner runs it, not you |
+| `./job feed "https://..."` | Adds a job site by the address of its API or RSS feed |
 | `./job check` | Tests every connection |
 | `./job discover` | The whole pipeline, if a model is set up |
 | `./job fetch` | Only reads the feeds; new postings land in the stage New |
@@ -65,5 +66,6 @@ after every step.
 
 ## Changing the code
 
-Python 3.11+, standard library only. Run `python3 -m unittest` before you finish. A new job feed is one function in
-`jobhunt/sources.py` that returns `job(...)` items, plus a line in `FEEDS`.
+Python 3.11+, standard library only. Run `python3 -m unittest` before you finish. A job site with an API needs no code: use
+`./job feed`. One that needs special handling is a function in `jobhunt/sources.py` that returns `job(...)` items, plus a line
+in `FEEDS`.

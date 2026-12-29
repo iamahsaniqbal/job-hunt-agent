@@ -17,6 +17,8 @@ remotive = true
 greenhouse = []   # companies you like, by the name in job-boards.greenhouse.io/<name>
 lever = []        # companies you like, by the name in jobs.lever.co/<name>
 
+# Any other job site with an API or an RSS feed: ./job feed "https://..."
+
 [himalayas]
 country = ""                       # two letters, like "GB": only jobs open to people there
 seniority = "Entry-level,Mid-level"

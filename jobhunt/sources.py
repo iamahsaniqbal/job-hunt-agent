@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlencode
 
+from . import feeds
 from .net import fetch, fetch_json
 
 
@@ -85,25 +86,31 @@ FEEDS = {"himalayas": himalayas, "remotive": remotive, "weworkremotely": weworkr
          "greenhouse": greenhouse, "lever": lever}
 
 
+def added(feed, _):
+    return [job(feed["name"], j["company"], j["title"], j["link"], j["location"], j["salary"], j["posted"], j["description"])
+            for j in feeds.read(feed)]
+
+
 def fetch_all(cfg):
-    """Read every feed in [sources]. Returns (jobs, {feed: error}); one broken feed never stops the others."""
+    """Read every feed in [sources] and [[feeds]]. Returns (jobs, {feed: error}); one broken feed never stops the others."""
     tasks = []
     for name, value in cfg["sources"].items():
         if name in FEEDS and value:
-            tasks += [(name, q) for q in (value if isinstance(value, list) else [""])]
+            tasks += [(f"{name} {q}".strip(), FEEDS[name], q) for q in (value if isinstance(value, list) else [""])]
+    tasks += [(feed.get("name", "a feed without a name"), added, feed) for feed in cfg.get("feeds", [])]
 
     def read(task):
         try:
-            return FEEDS[task[0]](task[1], cfg.get("himalayas", {})), None
+            return task[1](task[2], cfg.get("himalayas", {})), None
         except Exception as e:  # a feed can change shape at any time: report it and carry on
             return [], f"{type(e).__name__}: {e}"
 
     jobs, errors = [], {}
     with ThreadPoolExecutor(8) as pool:
-        for (name, query), (found, error) in zip(tasks, pool.map(read, tasks)):
+        for (name, _, _), (found, error) in zip(tasks, pool.map(read, tasks)):
             jobs += found
             if error:
-                errors[f"{name} {query}".strip()] = error
+                errors[name] = error
     return jobs, errors
 
 

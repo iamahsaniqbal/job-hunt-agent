@@ -37,6 +37,40 @@ LaTeX is optional. You need it only if you want a CV per job; see [step 6](#6-us
 
 You can also open the folder in your agent and say: *"Interview me and fill in profile.md and config.toml."*
 
+### Add any job site
+
+Any site with a job API or an RSS feed can be added by its address. No code is needed:
+
+```bash
+./job feed "https://www.arbeitnow.com/api/job-board-api"
+```
+
+It reads the address, works out which field is the title, the company and so on, shows you the first job, and saves the feed
+once you say that it looks right. Put the address in quotes. If the site gave you a key, paste it when asked:
+
+- The key is normally sent as `Authorization: Bearer <key>`.
+- Another header: `./job feed "https://..." --header "X-Api-Key: {key}"`
+- In the address itself: `./job feed "https://...?app_key={key}"`. Write `{key}` like that, and paste the real key when asked.
+
+If it picks the wrong field, name it yourself in `config.toml`. Every line except `name` and `url` is optional:
+
+```toml
+[[feeds]]
+name = "My job site"
+url = "https://api.example.com/search?q=support"
+jobs = "data.results"            # where the list of jobs is in the reply
+title = "position.title"
+company = "employer.name"
+link = "apply_url"
+location = "office"
+salary = "pay"
+posted = "created"
+description = "text"
+```
+
+Only the first page of a reply is read, so ask for the newest jobs first if the site lets you. Check that the site allows
+this kind of use.
+
 ## 3. Connect a model
 
 The model reads each posting and decides if it fits. The easy way:

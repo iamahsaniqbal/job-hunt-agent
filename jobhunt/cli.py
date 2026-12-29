@@ -18,6 +18,9 @@ def parser():
     s = p.add_subparsers(dest="command", required=True, metavar="command")
     s.add_parser("init", help="create your private settings files (never overwrites)")
     s.add_parser("connect", help="connect an AI: any API, a local model, or an agent you already have")
+    c = s.add_parser("feed", help="add any job site by the address of its API or RSS feed")
+    c.add_argument("address", nargs="?", help="write {key} where a key belongs, if the site wants it in the address")
+    c.add_argument("--header", help='how the site wants its key, like "X-Api-Key: {key}"; normally a Bearer header')
     s.add_parser("check", help="test every connection you have set up")
     s.add_parser("discover", help="find, judge, build CVs and report: the whole pipeline")
     s.add_parser("fetch", help="only read the feeds; an agent can judge the new postings")
@@ -113,6 +116,8 @@ def run(args):
     cfg, db = load(), tracker.connect()
     if args.command == "connect":
         return connect.run(cfg)
+    if args.command == "feed":
+        return connect.add_feed(cfg, args.address, args.header)
     if args.command == "check":
         return 0 if check(cfg, db) else 1
     if args.command == "discover":

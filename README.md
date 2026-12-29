@@ -12,7 +12,8 @@
 <p align="center">
   <a href="#start"><b>Start</b></a> ·
   <a href="#connect-any-ai"><b>Connect any AI</b></a> ·
-  <a href="#connect-any-agent"><b>Connect any agent</b></a> ·
+  <a href="#connect-any-job-site"><b>any job site</b></a> ·
+  <a href="#connect-any-agent"><b>any agent</b></a> ·
   <a href="docs/GUIDE.md"><b>Full guide</b></a>
 </p>
 
@@ -108,6 +109,27 @@ Address (starts with https://): https://api.example.com/v1
 - **You want to keep everything private?** Use Ollama or LM Studio, and nothing about you leaves your computer.
 - **No key at all?** Let Claude Code or Codex do the reading, or skip this step and let your agent run the show.
 
+## Connect any job site
+
+Paste the address of a job API or an RSS feed. It finds the title, company and link by itself and shows you the first job
+before it saves anything.
+
+```console
+$ ./job feed "https://www.arbeitnow.com/api/job-board-api"
+Paste the API key (Enter if it needs none). It stays hidden:
+
+Found 300 jobs. The first one:
+  title        IT Support Engineer - End User Computing Support
+  company      Future Cloud Technologies
+  location     Ratingen
+  posted       2026-12-29
+  ...
+Does this look right? [Y/n]
+```
+
+Himalayas, Remotive, We Work Remotely, and every company on Greenhouse or Lever are built in. Sites that need a key work too:
+[here is how](docs/GUIDE.md#add-any-job-site).
+
 ## Connect any agent
 
 **Agents with a terminal**, such as Claude Code, Codex, Gemini CLI or Cursor: open this folder and say what you want. They
@@ -160,7 +182,6 @@ file to put it in.
 
 | Part | What works |
 |---|---|
-| **Job feeds** | Himalayas, Remotive, We Work Remotely, and any company on Greenhouse or Lever. No logins and no scraping. |
 | **Jobs you found yourself** | `./job add` takes any posting you paste in. |
 | **Alerts** | Telegram, WhatsApp, Slack, Discord or email. If one fails, it tries the next. |
 | **Notion** | One command creates the database, and your list is copied there. |
@@ -184,7 +205,7 @@ The [guide](docs/GUIDE.md) walks through each of them.
 <details>
 <summary><b>What has been tested, honestly</b></summary>
 
-- **For real, on Linux:** the job feeds, Claude Code as the model, OpenRouter's model list, an agent over MCP, and the CV
+- **For real, on Linux:** the built-in job feeds and six added by address, Claude Code as the model, OpenRouter's model list, an agent over MCP, and the CV
   builder.
 - **Against a stand-in server:** the API formats, Notion and the alerts.
 - **On Windows and macOS:** only the automatic tests.
@@ -196,5 +217,4 @@ If something breaks for you, please [open an issue](https://github.com/iamahsani
 
 ## Help build it
 
-A new job feed is one short function in [`jobhunt/sources.py`](jobhunt/sources.py). Run `python3 -m unittest` before you
-send a pull request. [MIT license](LICENSE).
+Ideas, bug reports and pull requests are welcome. Run `python3 -m unittest` before you send one. [MIT license](LICENSE).

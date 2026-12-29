@@ -1,4 +1,4 @@
-"""./job connect: choose an AI, paste its key, pick a model. Tests it first, then writes config.toml and .env."""
+"""./job connect and ./job feed: connect an AI or a job site. Both test it first, then write config.toml and .env."""
 import getpass
 import hashlib
 import json
@@ -7,7 +7,7 @@ import sys
 import tomllib
 from urllib.parse import urlsplit
 
-from . import config, model
+from . import config, feeds, model, sources
 from .config import HOME, UserError
 from .net import NetError, fetch_json
 
@@ -48,6 +48,13 @@ def ask_key(name, optional):
     saved = " (Enter keeps the saved one)" if config.SECRETS.get(name) else " (Enter if it needs none)" if optional else ""
     prompt = f"Paste the API key{saved}. It stays hidden: "
     return (getpass.getpass(prompt) if sys.stdin.isatty() else input(prompt)).strip()
+
+
+def ask_address(typed=None):
+    address = (typed or input("Address (starts with https://): ")).strip()
+    if not re.match(r"https?://[^\s/]+", address):
+        raise UserError("That is not a web address. It should look like https://api.example.com/v1")
+    return address
 
 
 def list_models(settings, key):
@@ -125,9 +132,7 @@ def run(cfg):
     else:
         unknown = not address
         if unknown:
-            address = re.sub(r"/(chat/completions|messages|models)?/*$", "", input("Address (starts with https://): ").strip())
-            if not re.match(r"https?://[^\s/]+", address):
-                raise UserError("That is not a web address. It should look like https://api.example.com/v1")
+            address = re.sub(r"/(chat/completions|messages|models)?/*$", "", ask_address())
             key_name = key_name_for(address)
         if key_name:
             key = ask_key(key_name, optional=unknown)
@@ -163,3 +168,49 @@ def run(cfg):
     if key:
         save_key(key_name, key)
     print(f"It answered: {answer.strip()[:60]}\nSaved. Next: ./job discover")
+
+
+def add_feed(cfg, address=None, header=None):
+    """Add a job site by the address of its API or RSS feed."""
+    address = ask_address(address)
+    taken = [f.get("name") for f in cfg.get("feeds", [])]
+    name = base = feeds.name_of(address)
+    while name in taken:
+        name = f"{base} {taken.index(name) + 2}"
+    feed = {"name": name, "url": address}
+    if any(f.get("url") == address for f in cfg.get("feeds", [])):
+        raise UserError("This feed is already in config.toml")
+    key_name = key_name_for(address)
+    key = ask_key(key_name, optional=True)
+    if key:
+        config.SECRETS[key_name] = key
+    if config.SECRETS.get(key_name):
+        feed["api_key_env"] = key_name
+        if "{key}" not in address:  # the key travels in a header unless the address has a place for it
+            name, colon, value = (header or "Authorization: Bearer {key}").partition(":")
+            if not colon or "{key}" not in value:
+                raise UserError('The header should look like this: "X-Api-Key: {key}"')
+            feed["headers"] = {name.strip(): value.strip()}
+    try:
+        found = sources.added(feed, None)
+    except (NetError, UserError) as e:
+        raise UserError(f"It did not work, so nothing was saved: {e}") from None
+
+    print(f"\nFound {len(found)} jobs. The first one:")
+    for name in ("title", "company", "location", "salary", "posted", "url", "description"):
+        print(f"  {name:<12} {found[0][name][:90].replace(chr(10), ' ') or '(nothing)'}")
+    print(f"{sum(sources.wanted(j, cfg['search']) for j in found)} of them match your titles.")
+    if input("Does this look right? [Y/n] ").strip().lower() in ("n", "no"):
+        print("Nothing was saved. To name the fields yourself, see 'Add any job site' in docs/GUIDE.md.")
+        return
+    headers = feed.pop("headers", None)
+    block = "\n[[feeds]]\n" + "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in feed.items())
+    if headers:
+        block += "headers = { " + ", ".join(f"{json.dumps(k)} = {json.dumps(v)}" for k, v in headers.items()) + " }\n"
+    path = HOME / "config.toml"
+    new = path.read_text(encoding="utf-8").rstrip("\n") + "\n" + block
+    tomllib.loads(new)
+    path.write_text(new, encoding="utf-8")
+    if key:
+        save_key(key_name, key)
+    print("Saved. ./job discover reads it from now on.")
